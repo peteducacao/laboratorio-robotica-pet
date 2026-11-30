@@ -8,7 +8,7 @@ on:
 jobs:
   smoke:
     name: Circuito e navegação
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
@@ -18,10 +18,10 @@ jobs:
           node-version: '22'
       - name: Testar dicas contextuais de montagem
         run: node tests/contextual-hints.cjs
-      - name: Testar bancada e validações
-        run: node tests/smoke.cjs
       - name: Verificar associações AA em série
         run: node tests/series-supply.cjs
+      - name: Testar bancada e validações
+        run: node tests/smoke.cjs
       - name: Conferir nova interface sem alterar o simulador
         run: |
           node --check studio-preview.js
@@ -29,7 +29,7 @@ jobs:
 
   preview-browser:
     name: Visual do Studio (Chromium)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Baixar código
         uses: actions/checkout@v4
