@@ -238,8 +238,8 @@ for(const [quantity,kind] of [[4,'batteryPack4'],[2,'batteryPack2']]){
  assert(svg.includes(quantity+' × AA'),'quantidade e tensão aparecem no SVG');
  assert(mobileAppJs.includes("kind:'"+kind+"'"),'suporte de '+quantity+' AA também existe no editor móvel');
 }
-assert(js.includes("source:'aa2.POS',negative:'aa4.NEG',bridge:['aa4.POS','aa2.NEG']"),'série 4AA+ → 2AA− com terminais livres de alimentação');
-assert(js.includes("source:'aa4.POS',negative:'aa2.NEG',bridge:['aa2.POS','aa4.NEG']"),'suportes em ordem inversa reconhecidos');
+assert(js.includes('function motorSupplyVariants()'),'associações em série calculadas dinamicamente');
+assert(js.includes("bridges:ids.slice(0,-1)"),'suportes em qualquer ordem reconhecidos');
 assert(js.includes("motorSupplyPairs(supply).every(([a,b])=>has(a,b))"),'alimentação exige negativo e jumper da série');
 assert(mobileAppJs.includes("motorSupplyPairs(supply).every(([a,b])=>has(a,b))"),'o celular também exige a série');
 assert(editorHtml.includes('4 pilhas AA e 2 pilhas AA'),'guia explica montagem em série');

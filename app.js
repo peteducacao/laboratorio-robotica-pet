@@ -49,8 +49,8 @@ const L298N_TYPES=[{
 }];
 /* Suportes AA opcionais para montagem 4 + 2 em série. */
 const SERIES_PACK_TYPES=[
- {kind:'batteryPack4',name:'Suporte de 4 pilhas AA',img:'assets/suporte-4-pilhas.svg',ids:['aa4'],pins:[['POS','+'],['NEG','−']],info:'Quatro pilhas AA de 1,5 V totalizam 6 V nominais neste suporte.',tip:'Ligue o + do suporte 4 AA ao − do suporte 2 AA; o − livre do 4 AA vai ao GND da ponte H.'},
- {kind:'batteryPack2',name:'Suporte de 2 pilhas AA',img:'assets/suporte-2-pilhas.svg',ids:['aa2'],pins:[['POS','+'],['NEG','−']],info:'Duas pilhas AA de 1,5 V totalizam 3 V nominais; em série com quatro AA somam 9 V.',tip:'Ligue o − do suporte 2 AA ao + do suporte 4 AA; o + livre do 2 AA vai ao borne 12V de alimentação da L298N.'}
+ {kind:'batteryPack4',name:'Suporte de 4 pilhas AA',img:'assets/suporte-4-pilhas.svg',ids:['aa4'],pins:[['POS','+'],['NEG','−']],info:'Quatro pilhas AA de 1,5 V totalizam 6 V nominais neste suporte.',tip:'Em série, ligue o positivo de um suporte ao negativo de outro. Some as tensões e use os dois terminais livres.'},
+ {kind:'batteryPack2',name:'Suporte de 2 pilhas AA',img:'assets/suporte-2-pilhas.svg',ids:['aa2'],pins:[['POS','+'],['NEG','−']],info:'Duas pilhas AA de 1,5 V totalizam 3 V nominais; em série com quatro AA somam 9 V.',tip:'Em série, ligue positivo com negativo. Confira a tensão total antes de alimentar a ponte H e os motores.'}
 ];
 const CATALOG_TYPES=[TYPES[0],TYPES[1],...L298N_TYPES,...TYPES.slice(2,5),...SERIES_PACK_TYPES,...TYPES.slice(5)];
 const byKind=Object.fromEntries(CATALOG_TYPES.map(p=>[p.kind,p]));
@@ -424,27 +424,49 @@ function partBounds(p){
  return side?{x:p.x+(d.w-d.h)/2,y:p.y+(d.h-d.w)/2,w:d.h,h:d.w}:{x:p.x,y:p.y,w:d.w,h:d.h};
 }
 function message(msg,toast=false){Q('statusText').textContent=msg;if(toast){const el=Q('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2600);}}
-// A ponte deve reconhecer ambas as ordens corretas da associação em série.
-const SERIES_POWER_VARIANTS=[
- {source:'aa2.POS',negative:'aa4.NEG',bridge:['aa4.POS','aa2.NEG']},
- {source:'aa4.POS',negative:'aa2.NEG',bridge:['aa2.POS','aa4.NEG']}
-];
-function seriesPowerMode(){return exists('aa4')||exists('aa2');}
-function selectedMotorSupply(){
- if(!seriesPowerMode())return {source:'b2.POS',negative:'b2.NEG',bridge:null};
- const has=(a,b)=>state.wires.some(w=>!w.loose&&electricalKey(w.a,w.b)===electricalKey(a,b));
- let best=SERIES_POWER_VARIANTS[0],bestScore=-1;
- for(const supply of SERIES_POWER_VARIANTS){
-  let score=(has(...supply.bridge)?9:0)+(has(supply.negative,'drv.GND')?6:0)+(has(supply.source,'drv.VCC')?8:0);
-  for(const s of ['s1','s2'])for(const terminal of ['IN','OUT'])if(has(supply.source,s+'.'+terminal))score+=8;
-  if(score>bestScore){best=supply;bestScore=score;}
- }
- return best;
+// Reconhecer qualquer ordem dos suportes AA disponíveis (2, 4 e 6).
+const AA_NOMINAL={aa2:3,aa4:6,b2:9};
+function motorPackIds(){const ids=Object.keys(AA_NOMINAL).filter(exists);return ids.length?ids:['b2'];}
+function permutations(ids){return ids.length<2?[ids]:ids.flatMap((id,i)=>permutations(ids.filter((_,j)=>i!==j)).map(rest=>[id,...rest]));}
+function motorSupplyVariants(){
+ return permutations(motorPackIds()).map(ids=>({
+  ids,source:ids.at(-1)+'.POS',negative:ids[0]+'.NEG',
+  bridges:ids.slice(0,-1).map((id,i)=>[id+'.POS',ids[i+1]+'.NEG']),
+  volts:ids.reduce((sum,id)=>sum+AA_NOMINAL[id],0)
+ }));
 }
-function motorSupplyPairs(supply){return [...(supply.bridge?[supply.bridge]:[]),[supply.negative,'drv.GND']];}
+function seriesPowerMode(){return motorPackIds().length>1||motorPackIds()[0]!=='b2';}
+function motorSupplyPairs(supply){return [...supply.bridges,[supply.negative,'drv.GND']];}
+function supplyHas(a,b){return state.wires.some(w=>!w.loose&&electricalKey(w.a,w.b)===electricalKey(a,b));}
+function supplyScore(supply){
+ let score=supply.bridges.filter(([a,b])=>supplyHas(a,b)).length*16;
+ if(supplyHas(supply.negative,'drv.GND'))score+=6;
+ if(supplyHas(supply.source,'drv.VCC'))score+=8;
+ for(const id of ['s1','s2'])for(const pin of ['IN','OUT'])if(supplyHas(supply.source,id+'.'+pin))score+=8;
+ return score;
+}
+function selectedMotorSupply(){return motorSupplyVariants().reduce((best,v)=>!best||supplyScore(v)>supplyScore(best)?v:best,null);}
+function compatibleMotorSupplies(){
+ const ids=motorPackIds();
+ const relevant=state.wires.filter(w=>!w.loose&&[w.a,w.b].some(p=>ids.includes(p.split('.')[0])));
+ const candidates=motorSupplyVariants().filter(v=>{
+  const allowed=new Set([...motorSupplyPairs(v),[v.source,'drv.VCC']].map(([a,b])=>electricalKey(a,b)));
+  for(const id of ['s1','s2'])for(const pin of ['IN','OUT'])allowed.add(electricalKey(v.source,id+'.'+pin));
+  return relevant.every(w=>allowed.has(electricalKey(w.a,w.b)));
+ });
+ return candidates.length?candidates:[selectedMotorSupply()];
+}
+function motorSupplyOvervoltage(){return selectedMotorSupply().volts>9;}
+function completeSeries(){
+ const v=selectedMotorSupply();
+ return v.ids.length>1&&v.ids.every(exists)&&v.bridges.every(([a,b])=>supplyHas(a,b));
+}
+function supplyNotice(){
+ const v=selectedMotorSupply();
+ return 'Série: '+v.volts+' V nominais'+(motorSupplyOvervoltage()?' · acima dos 9 V do projeto':'');
+}
 function assemblyMode(){return exists('s1')||exists('s2')?'switched':'direct';}
-function requiredParts(){if(seriesPowerMode())return assemblyMode()==='switched'?10:8;
- return assemblyMode()==='switched'?9:7;}
+function requiredParts(){return (assemblyMode()==='switched'?9:7)+motorPackIds().length-1;}
 // Gabarito com gangorras: cada fonte interrompe SOMENTE seu positivo.
 // Chave 1: bateria 9 V (+) → terminal 1 → terminal 2 → IN+ do LM2596.
 // Chave 2: suporte AA (+) → terminal 1 → terminal 2 → + da MX1508.
@@ -476,14 +498,14 @@ function switchWiringCandidates(){
  const placed=state.wires.filter(w=>!w.loose&&
   [w.a,w.b].some(p=>p.startsWith('s1.')||p.startsWith('s2.')));
  return SWITCH_WIRING_VARIANTS.filter(variant=>{
-  if(variant.motorSource!==selectedMotorSupply().source)return false;
+  if(!compatibleMotorSupplies().some(s=>s.source===variant.motorSource))return false;
   const allowed=new Set(variant.pairs.map(([a,b])=>electricalKey(a,b)));
   return placed.every(w=>allowed.has(electricalKey(w.a,w.b)));
  });
 }
 function selectedSwitchConnections(){
  const compatible=switchWiringCandidates();
- if(compatible.length)return compatible[0];
+ if(compatible.length)return compatible.find(v=>v.motorSource===selectedMotorSupply().source)||compatible[0];
  // Quando já há uma ligação contraditória, mantém a melhor hipótese
  // apenas para indicar o que falta, sem aceitar o conflito como correto.
  const actual=new Set(state.wires.filter(w=>!w.loose).map(w=>electricalKey(w.a,w.b)));
@@ -544,18 +566,15 @@ function selectedControlConnections(){
 }
 function expectedConnections(){
  const switched=assemblyMode()==='switched';
- const baseline=switched?[...COMMON_CONNECTIONS,...selectedSwitchConnections().pairs]:DIRECT_CONNECTIONS;
  const supply=selectedMotorSupply();
- const powered=seriesPowerMode()
-  ?baseline.filter(([a,b])=>!a.startsWith('b2.')&&!b.startsWith('b2.'))
-    .concat(motorSupplyPairs(supply),switched?[]:[[supply.source,'drv.VCC']])
-  :baseline;
+ const baseline=COMMON_CONNECTIONS.filter(([a,b])=>!a.startsWith('b2.')&&!b.startsWith('b2.'));
+ const powered=seriesPowerMode()?baseline.concat(motorSupplyPairs(supply),switched?selectedSwitchConnections().pairs:[['b1.POS','lm.INP'],[supply.source,'drv.VCC']]):switched?[...COMMON_CONNECTIONS,...selectedSwitchConnections().pairs]:DIRECT_CONNECTIONS;
  return powered.filter(([a,b])=>!a.startsWith('drv.OUT')&&!CONTROL_INPUTS.some(pin=>b==='drv.'+pin))
   .concat(selectedControlConnections(),selectedMotorConnections());
 }
 function acceptedConnectionSet(){
  const allowed=new Set(expectedConnections().map(([a,b])=>electricalKey(a,b)));
- if(seriesPowerMode())for(const supply of SERIES_POWER_VARIANTS){
+ if(seriesPowerMode())for(const supply of compatibleMotorSupplies()){
   for(const [a,b] of motorSupplyPairs(supply))allowed.add(electricalKey(a,b));
   if(assemblyMode()!=='switched')allowed.add(electricalKey(supply.source,'drv.VCC'));
  }
@@ -601,7 +620,7 @@ function ready(){
  // Use a mesma regra do indicador verde: os componentes obrigatórios devem
  // estar presentes, sem rejeitar peças adicionais que não invalidam o circuito.
  return state.parts.length>=requiredParts()&&missing().length===0&&mistakes().length===0&&
- Math.abs(state.voltage-5)<.01&&!voltageAdjusting&&(!switched||(state.switches.s1&&state.switches.s2));
+ Math.abs(state.voltage-5)<.01&&!motorSupplyOvervoltage()&&!voltageAdjusting&&(!switched||(state.switches.s1&&state.switches.s2));
 }
 // Modelo pedagógico: cada circuito acende e funciona somente quando recebe
 // alimentação e sinais por um caminho conectado. Não é SPICE nem execução do ESP32.
@@ -622,7 +641,7 @@ function powerStatus(){
  const esp=buck&&exists('esp')&&Math.abs(state.voltage-5)<.01
   &&has('lm.OUTP','esp.VIN')&&has('lm.OUTN','esp.GND');
  const supply=selectedMotorSupply();
- const available=seriesPowerMode()?exists('aa4')&&exists('aa2'):exists('b2');
+ const available=supply.ids.every(exists)&&!motorSupplyOvervoltage();
  const driver=available&&(exists('drv')||exists('drvL298n'))&&motorPositive&&motorSupplyPairs(supply).every(([a,b])=>has(a,b));
  const common=esp&&has('esp.GND','drv.GND');
  const assigned=selectedMotorConnections();
@@ -920,13 +939,15 @@ function renderProgress(){
  // A barra verde e os parabéns devem usar a MESMA validação.
  const fullyValid=ready();
  const badge=Q('validationBadge');
- badge.className='validation-badge'+(fullyValid?' ok':errors||wiringComplete&&!voltageValid?' error':'');
+ badge.className='validation-badge'+(fullyValid?' ok':errors||wiringComplete&&(!voltageValid||motorSupplyOvervoltage())?' error':'');
  badge.textContent=fullyValid?'✓ Montagem concluída ('+(switched?'com gangorras':'sem gangorras')+')':
+  wiringComplete&&motorSupplyOvervoltage()?supplyNotice()+' · não energize':
   wiringComplete&&voltageAdjusting?'Ajustando LM2596… solte para conferir os 5,0 V':
   wiringComplete&&!voltageValid?'⚠ Ajuste o LM2596 para 5,0 V (atual: '+state.voltage.toFixed(1).replace('.',',')+' V)':
   wiringComplete&&!switchesValid?'Ative as duas gangorras para concluir':
   errors?(invalid.some(w=>!w.loose&&[w.a,w.b].some(p=>p.endsWith('.LEDG')))?errors+' fio(s) a revisar · LED− não é saída':errors+' ligação(ões) a revisar'):
   unfinished.length?unfinished.length+' fio(s) com ponta solta':
+  completeSeries()?supplyNotice():
   inAssembly?'Continue adicionando componentes':'Faltam '+missing().length+' ligações';
  const pending=missing();
  badge.title=invalid.length
@@ -934,12 +955,14 @@ function renderProgress(){
    +(pending.length?'\nFaltam '+pending.length+' ligações corretas.':'')
   :pending.length?'Faltam '+pending.length+' ligações. Clique no progresso para saber a próxima.':
    (voltageAdjusting?'Solte a regulagem do LM2596 e aguarde a verificação dos 5,0 V.':!voltageValid?'Ajuste o LM2596 para 5,0 V. Valor atual: '+state.voltage.toFixed(1)+' V.':!switchesValid?'Ative as duas gangorras.':'Todas as ligações e a tensão estão corretas.');
+ if(completeSeries())badge.title=supplyNotice()+'\n'+badge.title;
  const progressDetails=Q('editorToolbarProgress');
  if(progressDetails)progressDetails.title=badge.title;
  const missionTitle=Q('missionTitle'),missionText=Q('missionText');
- if(!partsDone){Q('stepNumber').textContent='01';missionTitle.textContent='Sua bancada está vazia';missionText.textContent='Use 6 pilhas AA num suporte ou 4 + 2 AA em série (8 peças). As gangorras são opcionais.';}
+ if(!partsDone){Q('stepNumber').textContent='01';missionTitle.textContent='Sua bancada está vazia';missionText.textContent='Use um suporte AA ou associe suportes em série. Confira a tensão nominal; o projeto utiliza até 9 V nos motores. As gangorras são opcionais.';}
  else if(inAssembly){Q('stepNumber').textContent='01';missionTitle.textContent='Monte seu conjunto de peças';missionText.textContent='Modo '+(switched?'com gangorras':'sem gangorras')+': você colocou '+partsDone+' de '+required+' peças.';}
  else if(missing().length||errors){Q('stepNumber').textContent='02';missionTitle.textContent='Conecte os terminais';missionText.textContent=total+' das '+expected.length+' ligações corretas. Monte por etapas: alimentação do LM2596, Ponte H e motores, depois confira o ESP32.';}
+ else if(motorSupplyOvervoltage()){Q('stepNumber').textContent='03';missionTitle.textContent='Confira a tensão da alimentação';missionText.textContent=supplyNotice()+'. Associação válida, mas excede o limite adotado para esta montagem. Não energize sem verificar os componentes.';}
  else if(Math.abs(state.voltage-5)>.01||(switched&&(!state.switches.s1||!state.switches.s2))){Q('stepNumber').textContent='03';missionTitle.textContent='Ligações concluídas! Ative a alimentação';missionText.textContent='Ajuste a saída do LM2596 para 5,0 V'+(switched?' e ligue as duas gangorras.':'.');}
  else {Q('stepNumber').textContent='04';missionTitle.textContent='Circuito completo!';missionText.textContent='Parabéns! Montagem '+(switched?'com':'sem')+' gangorras validada. Inicie a simulação e abra a pista.';}
 }
@@ -2690,6 +2713,7 @@ function check(){
   state.inspector='wires';renderInspector();return false;
  }
  const m=missing();if(m.length){message('Faltam '+m.length+' ligações para concluir. Monte uma parte de cada vez, seguindo o gabarito.',true);return false;}
+ if(motorSupplyOvervoltage()){message(supplyNotice()+'. Não energize.',true);return false;}
  if(Math.abs(state.voltage-5)>.01){message('Ajuste a saída do LM2596 para 5,0 V.',true);return false;}
  if(assemblyMode()==='switched'&&(!state.switches.s1||!state.switches.s2)){message('Ligue as duas gangorras.',true);return false;}
  return true;
