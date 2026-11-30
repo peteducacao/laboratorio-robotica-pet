@@ -4,7 +4,7 @@
  const canvas=document.querySelector('.welcome-extension');
  const art=document.querySelector('.welcome-approved-art');
  if(!canvas||!art)return;
- const media=matchMedia('(orientation:landscape) and (pointer:coarse), (orientation:landscape) and (max-width:1100px) and (max-height:700px)');
+ const media=matchMedia('(min-aspect-ratio:721/1000)');
  const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
  const smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
  let frame=0,profile=null,source='';

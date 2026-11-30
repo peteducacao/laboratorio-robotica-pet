@@ -48,7 +48,7 @@ try{
     assert.ok(m.scene.height*m.artRatio<m.scene.width);
    }
   }
-  await verify(mobile&&width>height);
+  await verify(width/height>=.721);
   if(width===390){
    await page.setViewportSize({width:844,height:390});
    await verify(true);

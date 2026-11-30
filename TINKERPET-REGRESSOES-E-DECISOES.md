@@ -119,3 +119,9 @@
 - Relato: laterais desfocadas e retângulo central evidente ao girar o celular. A arte aprovada deve ficar inteira e na proporção original; somente o fundo deve continuar nas laterais.
 - No modo horizontal móvel, removida a duplicação ampliada/desfocada. Canvas independente prolonga cores, circuitos e arcos a partir dos pixels das bordas; imagem AVIF original permanece sobre ele, com object-fit:contain. Fundo de segurança azul se a extensão não puder renderizar. Retrato, desktop normal, tela de carregamento, ícones, navegação e editor mantidos.
 - Versões atualizadas no HTML e cache PWA. Teste de regressão cobre retrato, paisagem, tablet, desktop, rotação e navegação; resultado depende da execução CI. Barras do Android não são controladas pelo site.
+
+
+## 30/11/2026 — abertura PC e associação AA em série
+- A extensão lateral da abertura agora abrange telas largas também no computador, sem distorcer a arte. Retrato comum preservado.
+- Nos dois motores, os suportes de 2, 4 e 6 AA podem ser ligados em série em qualquer ordem, com cálculo nominal e reconhecimento de montagem parcial. 4+6 = 15 V; a ligação é válida, mas a alimentação acima de 9 V fica fora do limite pedagógico do carrinho e não libera a simulação. Não é especificação universal da ponte H. Sem alteração do roteamento de fios ou dados salvos.
+- Testes de regressão adicionados; execução CI e confirmação visual pendentes.
