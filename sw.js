@@ -1,7 +1,7 @@
 /* TinkerPET PWA. Escopo estático: nunca acessa nem apaga projetos do navegador. */
 'use strict';
 const PREFIX='tinkerpet-offline-shell-';
-const BOOT='20261127-approved-welcome-hd-v2';
+const BOOT='20261130-welcome-edges-v1';
 const BOOT_CACHE=PREFIX+BOOT;
 const META_CACHE='tinkerpet-offline-meta-v1';
 const ACTIVE_URL=new URL('__active-shell__',self.registration.scope).href;
@@ -12,6 +12,7 @@ const PRECACHE=[
  "gabarito.html",
  "como-funciona.html",
  "home.css",
+ "welcome-edges.js",
  "loading.css",
  "loading.js",
  "home.js",

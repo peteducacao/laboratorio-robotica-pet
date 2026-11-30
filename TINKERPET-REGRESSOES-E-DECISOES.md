@@ -113,3 +113,9 @@
 - Verificação visual no dispositivo e propagação do manifesto no PWA instalado ainda pendentes.
 
 - Correção de qualidade: o WebP anterior tinha 480×853 px. A arte aprovada agora tem AVIF em 941×1672 px (resolução nativa), hash verificado, mantendo WebP antigo apenas como fallback. Enquadramento cover em proporções seguras de celular (0,49–0,72); contain com fundo contínuo nos demais tamanhos. Prévia local em 691×1380 confirmou preservação do robô, nome e instrução; teste no dispositivo e publicação ainda pendentes. Sem alterações em loading.css, loading.js ou ícones.
+
+
+## 30/11/2026 — abertura horizontal sem imagem esticada
+- Relato: laterais desfocadas e retângulo central evidente ao girar o celular. A arte aprovada deve ficar inteira e na proporção original; somente o fundo deve continuar nas laterais.
+- No modo horizontal móvel, removida a duplicação ampliada/desfocada. Canvas independente prolonga cores, circuitos e arcos a partir dos pixels das bordas; imagem AVIF original permanece sobre ele, com object-fit:contain. Fundo de segurança azul se a extensão não puder renderizar. Retrato, desktop normal, tela de carregamento, ícones, navegação e editor mantidos.
+- Versões atualizadas no HTML e cache PWA. Teste de regressão cobre retrato, paisagem, tablet, desktop, rotação e navegação; resultado depende da execução CI. Barras do Android não são controladas pelo site.
