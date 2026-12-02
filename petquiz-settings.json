@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "quizEnabled": true,
+  "quizEnabled": false,
   "answerKeyEnabled": true,
   "questionCount": 10,
   "bonusCount": 2,
